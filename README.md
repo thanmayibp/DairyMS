@@ -1,60 +1,99 @@
 # Dairy Management System
 
-A Flask web application for managing dairy suppliers, milk collection, product
-batches, billing, and sales reports. MySQL stores the application data.
+A web application for managing dairy suppliers, milk collection, product
+batches, billing, and sales reports.
+
+## Technologies
+
+| Technology | Purpose |
+| --- | --- |
+| Python 3.10+ | Application language |
+| Flask | Web server, routing, and API endpoints |
+| Jinja | Server-rendered HTML templates (included with Flask) |
+| MySQL 8.0+ | Relational database |
+| MySQL Connector/Python | Python-to-MySQL connectivity |
+| python-dotenv | Loads local database configuration from `.env` |
+| HTML, CSS, JavaScript | Browser interface; no frontend build step |
+| html2pdf.js 0.9.3 | PDF export on the billing page (loaded from cdnjs) |
+| Plus Jakarta Sans | UI font (loaded from Google Fonts) |
+
+Python dependencies are listed in [`requirements.txt`](requirements.txt).
 
 ## Requirements
 
 - Python 3.10 or newer
 - MySQL Server 8.0 or newer
+- Windows PowerShell (commands below use PowerShell syntax)
 
-## Setup on Windows
+## Installation and setup
 
-Run these commands from the repository root in PowerShell:
+### 1. Create a virtual environment and install dependencies
+
+Run these commands from the repository root:
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
 ```
 
-Edit `.env` and set `DB_PASSWORD` (and any other connection values) to match
-your local MySQL configuration. Do not commit `.env`.
+If PowerShell prevents environment activation, run pip and the app using the
+virtual environment's interpreter directly:
 
-Create the database tables and load the sample data:
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 2. Configure MySQL credentials
+
+Create your local configuration file and edit it:
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+In the root `.env` file, change the `DB_PASSWORD` value to your local MySQL
+password. Also update `DB_HOST`, `DB_PORT`, `DB_USER`, or `DB_NAME` if your
+MySQL settings differ. For example:
+
+```env
+DB_PASSWORD=your_local_mysql_password
+```
+
+Replace the example value with your actual password. `.env` is ignored by Git;
+do not commit database credentials. Each person running the project should
+create their own `.env`.
+
+### 3. Create and seed the database
+
+From the repository root, run:
 
 ```powershell
 Get-Content .\project\dairy.sql | mysql -u root -p
 ```
 
-If MySQL is not on your `PATH`, replace `mysql` with the full path to
-`mysql.exe`.
+Enter the MySQL password when prompted. This SQL file creates the
+`dairy_system` database, tables, and sample data. If `mysql` is not on your
+`PATH`, replace it with the full path to your MySQL `mysql.exe`.
 
-Start the web application:
+### 4. Run the application
 
 ```powershell
 python -m project.app
 ```
 
-Open <http://127.0.0.1:5000> in your browser. The app uses Flask's development
-server; do not use it as a production server.
+Open <http://127.0.0.1:5000> in your browser. If the virtual environment is not
+activated, run `.\.venv\Scripts\python.exe -m project.app` instead.
 
-## Libraries and assets
+Flask's built-in server is for local development only; use a production WSGI
+server for deployment.
 
-- **Flask**: web server, routing, and HTML templates.
-- **MySQL Connector/Python**: connection to MySQL.
-- **python-dotenv**: reads local database settings from `.env`.
-- **Plus Jakarta Sans**: font loaded from Google Fonts.
-- **html2pdf.js 0.9.3**: billing-page PDF export, loaded from cdnjs.
-
-The HTML/CSS/JavaScript interface otherwise uses the browser's built-in APIs;
-there is no frontend package manager or build step.
-
-## Project layout
+## Project structure
 
 ```text
 project/
+  __init__.py
   app.py           Flask routes and API
   db_connect.py    MySQL connection configuration
   dairy.sql        Database schema and sample data
@@ -65,3 +104,10 @@ static/
 .env.example       Local database configuration template
 requirements.txt   Python dependencies
 ```
+## Future Enhancements
+
+Improved inventory tracking
+
+Advanced sales reports
+
+Additional dairy management features
