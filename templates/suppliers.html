@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+
+{% block title %}Suppliers - DairyMS{% endblock %}
+
+{% block page_title %}Suppliers{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <h3>Add New Supplier</h3>
+    <form id="supplier-form">
+      <div class="form-row">
+        <label>Name</label>
+        <input type="text" id="name" name="name" placeholder="Supplier name" required />
+      </div>
+      <div class="form-row">
+        <label>Phone</label>
+        <input type="text" id="phone" name="phone" placeholder="Phone number" />
+      </div>
+      <div class="form-row">
+        <button type="submit" class="btn">+ Add Supplier</button>
+      </div>
+      <div id="message" style="margin-top:8px;"></div>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <div class="card-body">
+    <h3>Existing Suppliers</h3>
+    <table class="table" id="suppliers-table">
+      <thead>
+        <tr><th>ID</th><th>Name</th><th>Phone</th></tr>
+      </thead>
+      <tbody>
+        {% for s in suppliers %}
+        <tr data-supplier-id="{{ s[0] }}"><td>{{ s[0] }}</td><td>{{ s[1] }}</td><td>{{ s[2] }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+document.getElementById('supplier-form').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const name = document.getElementById('name').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const msg = document.getElementById('message');
+  msg.textContent = '';
+  if(!name){ msg.textContent = 'Name is required'; return; }
+
+  try{
+    const res = await fetch('/add_supplier', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, phone })
+    });
+    const j = await res.json();
+    const tbody = document.querySelector('#suppliers-table tbody');
+    if(res.ok && j.status === 'success'){
+      if (j.message === 'Supplier already exists') {
+        msg.style.color = 'orange';
+        msg.textContent = `Supplier already exists (ID ${j.supplier_id}).`;
+        return;
+      }
+      msg.style.color = 'green';
+      msg.textContent = 'Supplier added';
+      const existing = tbody.querySelector(`tr[data-supplier-id="${j.supplier_id}"]`);
+      if (!existing) {
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-supplier-id', j.supplier_id);
+        tr.innerHTML = `<td>${j.supplier_id}</td><td>${name}</td><td>${phone}</td>`;
+        tbody.prepend(tr);
+      }
+      document.getElementById('supplier-form').reset();
+    } else {
+      msg.style.color = 'red';
+      msg.textContent = j.message || 'Error adding supplier';
+    }
+  } catch(err){
+    msg.style.color = 'red';
+    msg.textContent = err.message || String(err);
+  }
+});
+</script>
+
+{% endblock %}

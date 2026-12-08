@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+{% block title %}Product Batches — DairyMS{% endblock %}
+{% block page_title %}Product Batches{% endblock %}
+{% block page_sub %}Manage manufactured product batches and inventory.{% endblock %}
+
+{% block content %}
+
+<div class="page-grid-2">
+
+  <!-- ADD PRODUCT BATCH FORM -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Add Product Batch</h2>
+    </div>
+    <div class="card-body">
+      <form id="batch-form" class="form">
+
+        <div class="form-group">
+          <label class="form-label">Product</label>
+          <select id="product_id" class="form-input" required>
+            <option value="">— Select Product —</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Batch ID</label>
+          <input list="batch-list" id="batch_id" class="form-input" placeholder="Type batch ID..." required />
+          <datalist id="batch-list"></datalist>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Manufacture Date</label>
+            <input type="date" id="mfg" class="form-input" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Expiry Date</label>
+            <input type="date" id="exp" class="form-input" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Quantity</label>
+          <input type="number" id="qty" class="form-input" placeholder="e.g. 1" min="1" step="1" required />
+        </div>
+
+        <button type="submit" class="btn btn-primary">+ Add Batch</button>
+        <div id="batch-msg" class="form-msg"></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:24px;">
+    <div class="card-header">
+      <h2 class="card-title">Add Product Variant</h2>
+    </div>
+    <div class="card-body">
+      <form id="product-form" class="form">
+        <div class="form-group">
+          <label class="form-label">Product Name</label>
+          <input type="text" id="product_name" class="form-input" placeholder="e.g. Milk Packet 1L" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Price</label>
+          <input type="number" id="product_price" class="form-input" placeholder="e.g. 50" step="0.01" required />
+        </div>
+        <button type="submit" class="btn btn-primary">+ Add Product</button>
+        <div id="new-product-msg" class="form-msg"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PRODUCT LIST -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">All Products</h2>
+    </div>
+    <div class="card-body">
+      <div id="product-chips" class="chip-list">
+        <p class="loading-text">Loading...</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- PRODUCT BATCHES TABLE -->
+<div class="card" style="margin-top:24px;">
+  <div class="card-header">
+    <h2 class="card-title">Existing Product Batches</h2>
+  </div>
+  <div class="card-body">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Product Batch ID</th><th>Batch ID</th><th>Product</th><th>Mfg Date</th><th>Expiry Date</th><th>Qty</th><th>Status</th><th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="batches-table">
+        <tr><td colspan="8" class="loading-cell">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.getElementById('mfg').valueAsDate = new Date();
+
+  const batchForm = document.getElementById('batch-form');
+  const productForm = document.getElementById('product-form');
+  const batchSelect = document.getElementById('batch_id');
+  const productSelect = document.getElementById('product_id');
+  const productChips = document.getElementById('product-chips');
+  const batchesTable = document.getElementById('batches-table');
+  const batchMsg = document.getElementById('batch-msg');
+  const newProductMsg = document.getElementById('new-product-msg');
+  let validBatchIds = [];
+
+  function formatLitres(value) {
+    if (value == null || value === '') return '—';
+    const qty = Number(value);
+    if (Number.isNaN(qty)) return value;
+    const whole = Math.floor(qty);
+    const fraction = Math.round((qty - whole) * 2);
+    if (fraction === 0) return `${whole} L`;
+    const halfText = whole === 0 ? '½' : `${whole}½`;
+    return `${halfText} L`;
+  }
+
+  async function loadProducts() {
+    const resp = await fetch('/get_products');
+    const data = await resp.json();
+    const products = data.products || [];
+    productSelect.innerHTML = '<option value="">— Select Product —</option>';
+    if (products.length === 0) {
+      productChips.innerHTML = '<p class="empty-text">No products found.</p>';
+      return;
+    }
+
+    productChips.innerHTML = products.map(p => `
+      <div class="chip">
+        <span class="chip-name">${p[1]}</span>
+        <span class="chip-price">₹${Number(p[2]).toFixed(2)}</span>
+        <button type="button" class="chip-remove" onclick="deleteProduct(${p[0]})">✕</button>
+      </div>
+    `).join('');
+
+    products.forEach(p => {
+      productSelect.innerHTML += `<option value="${p[0]}">${p[1]} — ₹${Number(p[2]).toFixed(2)}</option>`;
+    });
+  }
+
+  async function loadBatchOptions() {
+    const resp = await fetch('/get_batches');
+    const data = await resp.json();
+    const batches = data.batches || [];
+    const batchList = document.getElementById('batch-list');
+    batchList.innerHTML = '';
+    validBatchIds = [];
+    if (batches.length === 0) {
+      batchList.innerHTML = '<option value=""></option>';
+      return;
+    }
+    batches.forEach(b => {
+      validBatchIds.push(b[0]);
+      const option = document.createElement('option');
+      option.value = b[0];
+      option.textContent = b[0];
+      batchList.appendChild(option);
+    });
+  }
+
+  window.deleteProduct = async function(productId) {
+    if (!confirm('Delete this product?')) return;
+    const resp = await fetch('/delete_product', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ product_id: productId })
+    });
+    const data = await resp.json();
+    if (data.status === 'success') {
+      loadProducts();
+      loadBatches();
+    } else {
+      alert(data.message || 'Unable to delete product');
+    }
+  };
+
+  async function loadBatches() {
+    const resp = await fetch('/get_product_batches');
+    const data = await resp.json();
+    const rows = data.batches || [];
+    if (rows.length === 0) {
+      batchesTable.innerHTML = '<tr><td colspan="7" class="empty-cell">No batches found.</td></tr>';
+      return;
+    }
+    const today = new Date().toISOString().split('T')[0];
+    batchesTable.innerHTML = rows.map(b => {
+      const expired = b[4] < today;
+      return `<tr>
+        <td>${b[0]}</td>
+        <td>${b[1]}</td>
+        <td>${b[2]}</td>
+        <td>${b[3]}</td>
+        <td>${b[4]}</td>
+        <td>${formatLitres(b[5])}</td>
+        <td><span class="badge ${expired ? 'badge-red' : 'badge-green'}">${expired ? 'Expired' : 'Active'}</span></td>
+        <td><button type="button" class="btn-remove" onclick="deleteBatch(${b[0]})">Delete</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  window.deleteBatch = async function(batchId) {
+    if (!confirm('Delete this product batch?')) return;
+    const resp = await fetch('/delete_product_batch', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ product_batch_id: batchId })
+    });
+    const data = await resp.json();
+    if (data.status === 'success') {
+      loadBatches();
+    } else {
+      alert(data.message || 'Unable to delete batch');
+    }
+  };
+
+  batchForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    batchMsg.className = 'form-msg';
+    batchMsg.textContent = '';
+    
+    const batchIdValue = parseInt(document.getElementById('batch_id').value, 10);
+    if (!validBatchIds.includes(batchIdValue)) {
+      batchMsg.className = 'form-msg error';
+      batchMsg.textContent = '✗ Batch ID not found. Please select from the list.';
+      return;
+    }
+    
+    const payload = {
+      product_id: parseInt(productSelect.value, 10),
+      batch_id: batchIdValue,
+      mfg: document.getElementById('mfg').value,
+      exp: document.getElementById('exp').value,
+      qty: Number(document.getElementById('qty').value)
+    };
+    try {
+      const res = await fetch('/add_product_batch', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        batchMsg.className = 'form-msg success';
+        batchMsg.textContent = '✓ Product batch added!';
+        this.reset();
+        document.getElementById('mfg').valueAsDate = new Date();
+        loadProducts();
+        loadBatches();
+      } else {
+        throw new Error(data.message || 'Error');
+      }
+    } catch (err) {
+      batchMsg.className = 'form-msg error';
+      batchMsg.textContent = '✗ ' + err.message;
+    }
+  });
+
+  productForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    newProductMsg.className = 'form-msg';
+    newProductMsg.textContent = '';
+    const payload = {
+      product_name: document.getElementById('product_name').value.trim(),
+      price: parseFloat(document.getElementById('product_price').value)
+    };
+    try {
+      const res = await fetch('/add_product', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        newProductMsg.className = 'form-msg success';
+        newProductMsg.textContent = '✓ Product added!';
+        this.reset();
+        loadProducts();
+      } else {
+        throw new Error(data.message || 'Error');
+      }
+    } catch (err) {
+      newProductMsg.className = 'form-msg error';
+      newProductMsg.textContent = '✗ ' + err.message;
+    }
+  });
+
+  loadProducts();
+  loadBatches();
+  loadBatchOptions();
+</script>
+{% endblock %}

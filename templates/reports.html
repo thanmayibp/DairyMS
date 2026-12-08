@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Sales Report — DairyMS{% endblock %}
+{% block page_title %}Sales Report{% endblock %}
+{% block page_sub %}Revenue overview and product performance analysis.{% endblock %}
+
+{% block content %}
+
+<!-- SUMMARY CARDS -->
+<div class="stats-grid" id="report-stats">
+  <div class="stat-card green">
+    <div class="stat-icon">💰</div>
+    <div class="stat-info">
+      <p class="stat-label">Total Revenue</p>
+      <p class="stat-value" id="r-revenue">Loading…</p>
+    </div>
+  </div>
+  <div class="stat-card blue">
+    <div class="stat-icon">📈</div>
+    <div class="stat-info">
+      <p class="stat-label">Total Units Sold</p>
+      <p class="stat-value" id="r-units">—</p>
+    </div>
+  </div>
+  <div class="stat-card amber">
+    <div class="stat-icon">🏆</div>
+    <div class="stat-info">
+      <p class="stat-label">Top Product</p>
+      <p class="stat-value" id="r-top" style="font-size:18px;">—</p>
+    </div>
+  </div>
+</div>
+
+<!-- CHARTS + TABLE ROW -->
+<div class="dashboard-grid" style="margin-top:24px;">
+
+  <!-- Bar chart -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Product Sales Breakdown</h2>
+    </div>
+    <div class="card-body">
+      <div id="bar-chart" class="bar-chart-container"></div>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Sales by Product</h2>
+    </div>
+    <div class="card-body">
+      <table class="data-table">
+        <thead>
+          <tr><th>Rank</th><th>Product</th><th>Units Sold</th></tr>
+        </thead>
+        <tbody id="sales-table">
+          <tr><td colspan="3" class="loading-cell">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- ALL SALES TABLE -->
+<div class="card" style="margin-top:24px;">
+  <div class="card-header">
+    <h2 class="card-title">All Sales Transactions</h2>
+  </div>
+  <div class="card-body">
+    <table class="data-table">
+      <thead>
+        <tr><th>Sale ID</th><th>Product</th><th>Qty</th><th>Total Price</th><th>Date</th></tr>
+      </thead>
+      <tbody id="all-sales-table">
+        <tr><td colspan="5" class="loading-cell">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const COLORS = ['#2d6a4f','#52b788','#74c69d','#1e88e5','#e07b39','#8b6240','#c0392b','#6c3483'];
+
+  fetch('/sales_report')
+    .then(r => r.json())
+    .then(data => {
+      // Revenue
+      document.getElementById('r-revenue').textContent =
+        data.total_revenue != null ? '₹' + Number(data.total_revenue).toLocaleString('en-IN') : '—';
+
+      const products = data.most_sold_products || [];
+
+      // Top product
+      if (products.length > 0) {
+        document.getElementById('r-top').textContent = products[0][0];
+        const total = products.reduce((s, p) => s + p[1], 0);
+        document.getElementById('r-units').textContent = total;
+      }
+
+      // Table
+      const tbody = document.getElementById('sales-table');
+      if (products.length > 0) {
+        tbody.innerHTML = products.map((p, i) => `
+          <tr>
+            <td><span class="rank-badge" style="background:${COLORS[i % COLORS.length]}">${i+1}</span></td>
+            <td>${p[0]}</td>
+            <td><strong>${p[1]}</strong></td>
+          </tr>
+        `).join('');
+      } else {
+        tbody.innerHTML = '<tr><td colspan="3" class="empty-cell">No data.</td></tr>';
+      }
+
+      // Bar chart (pure CSS/HTML)
+      const max = products.length > 0 ? products[0][1] : 1;
+      const chart = document.getElementById('bar-chart');
+      chart.innerHTML = products.map((p, i) => `
+        <div class="bar-row">
+          <span class="bar-label">${p[0]}</span>
+          <div class="bar-track">
+            <div class="bar-fill-animated" style="width:${Math.round((p[1]/max)*100)}%; background:${COLORS[i % COLORS.length]};"></div>
+          </div>
+          <span class="bar-val">${p[1]}</span>
+        </div>
+      `).join('');
+    })
+    .catch(() => {
+      document.getElementById('r-revenue').textContent = '—';
+      document.getElementById('sales-table').innerHTML =
+        '<tr><td colspan="3" class="empty-cell">Could not load. Is the server running?</td></tr>';
+    });
+
+  // All sales
+  fetch('/get_all_sales')
+    .then(r => r.json())
+    .then(data => {
+      const tbody = document.getElementById('all-sales-table');
+      if (data.sales && data.sales.length > 0) {
+        tbody.innerHTML = data.sales.map(s => `
+          <tr>
+            <td>#${s[0]}</td>
+            <td>${s[1]}</td>
+            <td>${s[2]}</td>
+            <td style="font-weight:600; color:var(--green)">₹${Number(s[3]).toLocaleString('en-IN')}</td>
+            <td>${s[4]}</td>
+          </tr>
+        `).join('');
+      } else {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">No sales records.</td></tr>';
+      }
+    })
+    .catch(() => {
+      document.getElementById('all-sales-table').innerHTML =
+        '<tr><td colspan="5" class="empty-cell">Could not load.</td></tr>';
+    });
+</script>
+{% endblock %}

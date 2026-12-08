@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — DairyMS{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_sub %}Welcome back! Here's what's happening today.{% endblock %}
+
+{% block content %}
+
+<!-- STAT CARDS -->
+<div class="stats-grid">
+  <div class="stat-card green">
+    <div class="stat-icon">💰</div>
+    <div class="stat-info">
+      <p class="stat-label">Total Revenue</p>
+      <p class="stat-value" id="stat-revenue">Loading…</p>
+    </div>
+  </div>
+  <div class="stat-card blue">
+    <div class="stat-icon">🥛</div>
+    <div class="stat-info">
+      <p class="stat-label">Milk Collected (L)</p>
+      <p class="stat-value" id="stat-milk">Loading…</p>
+    </div>
+  </div>
+  <div class="stat-card amber">
+    <div class="stat-icon">📦</div>
+    <div class="stat-info">
+      <p class="stat-label">Products</p>
+      <p class="stat-value" id="stat-products">Loading…</p>
+    </div>
+  </div>
+  <div class="stat-card red">
+    <div class="stat-icon">🧾</div>
+    <div class="stat-info">
+      <p class="stat-label">Total Bills</p>
+      <p class="stat-value" id="stat-bills">Loading…</p>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM SECTION -->
+<div class="dashboard-grid">
+
+  <!-- Most Sold Products -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Top Selling Products</h2>
+    </div>
+    <div class="card-body">
+      <div id="top-products-list">
+        <p class="loading-text">Loading...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Sales -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Recent Sales</h2>
+    </div>
+    <div class="card-body">
+      <div id="recent-sales-list">
+        <p class="loading-text">Loading...</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Load sales report data for dashboard
+  fetch('/sales_report')
+    .then(r => r.json())
+    .then(data => {
+      if (data.total_revenue != null) {
+        document.getElementById('stat-revenue').textContent = '₹' + Number(data.total_revenue).toLocaleString('en-IN');
+      }
+
+      // Top products list
+      const container = document.getElementById('top-products-list');
+      if (data.most_sold_products && data.most_sold_products.length > 0) {
+        const max = data.most_sold_products[0][1];
+        container.innerHTML = data.most_sold_products.slice(0, 6).map((p, i) => `
+          <div class="product-row">
+            <span class="rank">#${i+1}</span>
+            <div class="product-bar-wrap">
+              <p class="product-name">${p[0]}</p>
+              <div class="bar-bg"><div class="bar-fill" style="width:${Math.round((p[1]/max)*100)}%"></div></div>
+            </div>
+            <span class="product-qty">${p[1]} units</span>
+          </div>
+        `).join('');
+      } else {
+        container.innerHTML = '<p class="empty-text">No data yet.</p>';
+      }
+    })
+    .catch(() => {
+      document.getElementById('stat-revenue').textContent = '—';
+      document.getElementById('top-products-list').innerHTML = '<p class="empty-text">Could not load data. Is the server running?</p>';
+    });
+
+  // Placeholder stats (extend API to get real values)
+  fetch('/stats_summary')
+    .then(r => r.json())
+    .then(data => {
+      if (data.total_milk != null)     document.getElementById('stat-milk').textContent = data.total_milk + ' L';
+      if (data.total_products != null) document.getElementById('stat-products').textContent = data.total_products;
+      if (data.total_bills != null)    document.getElementById('stat-bills').textContent = data.total_bills;
+    })
+    .catch(() => {
+      document.getElementById('stat-milk').textContent = '—';
+      document.getElementById('stat-products').textContent = '—';
+      document.getElementById('stat-bills').textContent = '—';
+    });
+
+  // Recent sales placeholder
+  fetch('/recent_sales')
+    .then(r => r.json())
+    .then(data => {
+      const c = document.getElementById('recent-sales-list');
+      if (data.sales && data.sales.length > 0) {
+        c.innerHTML = `<table class="mini-table">
+          <thead><tr><th>Date</th><th>Qty</th><th>Amount</th></tr></thead>
+          <tbody>${data.sales.map(s => `
+            <tr>
+              <td>${s.date}</td>
+              <td>${s.quantity}</td>
+              <td>₹${Number(s.total_price).toLocaleString('en-IN')}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+      } else {
+        c.innerHTML = '<p class="empty-text">No recent sales.</p>';
+      }
+    })
+    .catch(() => {
+      document.getElementById('recent-sales-list').innerHTML = '<p class="empty-text">Could not load data.</p>';
+    });
+</script>
+{% endblock %}

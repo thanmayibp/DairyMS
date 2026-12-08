@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Billing — DairyMS{% endblock %}
+{% block page_title %}Billing{% endblock %}
+{% block page_sub %}Generate customer bills by selecting products and quantities.{% endblock %}
+
+{% block content %}
+
+<div class="page-grid-2">
+
+  <!-- BILL BUILDER -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Create New Bill</h2>
+    </div>
+    <div class="card-body">
+
+      <!-- Add item row -->
+      <div class="bill-item-row">
+        <div class="form-group" style="flex:2">
+          <label class="form-label">Product</label>
+          <select id="bill-product" class="form-input">
+            <option value="">— Select —</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1">
+          <label class="form-label">Qty</label>
+          <input type="number" id="bill-qty" class="form-input" placeholder="1" min="1" value="1" />
+        </div>
+        <div style="padding-top:28px;">
+          <button class="btn btn-outline" onclick="addBillItem()">+ Add</button>
+        </div>
+      </div>
+
+      <!-- Bill items list -->
+      <div id="bill-items-container" style="margin:16px 0;">
+        <p class="empty-text" id="bill-empty">No items added yet.</p>
+        <table class="data-table" id="bill-items-table" style="display:none;">
+          <thead>
+            <tr><th>Product</th><th>Qty</th><th>Price</th><th>Total</th><th></th></tr>
+          </thead>
+          <tbody id="bill-items-body"></tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3" style="text-align:right; font-weight:600; padding:10px 12px;">Grand Total</td>
+              <td style="font-weight:700; color:var(--green); padding:10px 12px;" id="grand-total">₹0</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <button class="btn btn-primary" onclick="generateBill()" id="gen-bill-btn" disabled>Generate Bill</button>
+      <div id="bill-msg" class="form-msg"></div>
+    </div>
+  </div>
+
+  <!-- LAST BILL RECEIPT -->
+  <div class="card" id="receipt-card" style="display:none;">
+    <div class="card-header">
+      <h2 class="card-title">🧾 Bill Receipt</h2>
+    </div>
+    <div class="card-body" id="receipt-body"></div>
+    <div class="card-body" style="padding-top:0;">
+      <button class="btn btn-outline" id="download-pdf-btn" style="display:none;">Download PDF</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- RECENT BILLS TABLE -->
+<div class="card" style="margin-top:24px;">
+  <div class="card-header">
+    <h2 class="card-title">Recent Bills</h2>
+  </div>
+  <div class="card-body">
+    <table class="data-table">
+      <thead>
+        <tr><th>Bill ID</th><th>Date</th><th>Total Amount</th></tr>
+      </thead>
+      <tbody id="bills-table">
+        <tr><td colspan="3" class="loading-cell">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  let billItems = [];
+  let productsMap = {};
+
+  // Load products
+  fetch('/get_products')
+    .then(r => r.json())
+    .then(data => {
+      const sel = document.getElementById('bill-product');
+      if (data.products) {
+        data.products.forEach(p => {
+          productsMap[p[0]] = { name: p[1], price: p[2] };
+          sel.innerHTML += `<option value="${p[0]}">${p[1]} — ₹${p[2]}</option>`;
+        });
+      }
+    });
+
+  function addBillItem() {
+    const pid = parseInt(document.getElementById('bill-product').value);
+    const qty = parseInt(document.getElementById('bill-qty').value);
+    if (!pid || !qty || qty < 1) return alert('Please select a product and valid quantity.');
+    const existing = billItems.find(i => i.product_id === pid);
+    if (existing) { existing.quantity += qty; }
+    else { billItems.push({ product_id: pid, quantity: qty }); }
+    renderBillItems();
+  }
+
+  function removeItem(pid) {
+    billItems = billItems.filter(i => i.product_id !== pid);
+    renderBillItems();
+  }
+
+  function renderBillItems() {
+    const body  = document.getElementById('bill-items-body');
+    const table = document.getElementById('bill-items-table');
+    const empty = document.getElementById('bill-empty');
+    const btn   = document.getElementById('gen-bill-btn');
+
+    if (billItems.length === 0) {
+      table.style.display = 'none';
+      empty.style.display = 'block';
+      btn.disabled = true;
+      document.getElementById('grand-total').textContent = '₹0';
+      return;
+    }
+
+    table.style.display = 'table';
+    empty.style.display = 'none';
+    btn.disabled = false;
+
+    let grand = 0;
+    body.innerHTML = billItems.map(item => {
+      const p = productsMap[item.product_id] || { name: '?', price: 0 };
+      const total = p.price * item.quantity;
+      grand += total;
+      return `<tr>
+        <td>${p.name}</td>
+        <td>${item.quantity}</td>
+        <td>₹${p.price}</td>
+        <td>₹${total}</td>
+        <td><button class="btn-remove" onclick="removeItem(${item.product_id})">✕</button></td>
+      </tr>`;
+    }).join('');
+    document.getElementById('grand-total').textContent = '₹' + grand.toLocaleString('en-IN');
+  }
+
+  async function generateBill() {
+    if (billItems.length === 0) return;
+    const msg = document.getElementById('bill-msg');
+    try {
+      const res  = await fetch('/generate_bill', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ items: billItems })
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        msg.className = 'form-msg success';
+        msg.textContent = `✓ Bill #${data.bill_id} generated!`;
+
+        // Show receipt
+        const card = document.getElementById('receipt-card');
+        const body = document.getElementById('receipt-body');
+        const downloadBtn = document.getElementById('download-pdf-btn');
+        card.style.display = 'block';
+        downloadBtn.style.display = 'inline-flex';
+        body.innerHTML = `
+          <div class="receipt">
+            <p class="receipt-row"><span>Bill ID</span><strong>#${data.bill_id}</strong></p>
+            <p class="receipt-row"><span>Date</span><strong>${new Date().toLocaleDateString('en-IN')}</strong></p>
+            <hr class="receipt-hr"/>
+            ${billItems.map(i => {
+              const p = productsMap[i.product_id] || { name:'?', price:0 };
+              return `<p class="receipt-row"><span>${p.name} × ${i.quantity}</span><span>₹${p.price * i.quantity}</span></p>`;
+            }).join('')}
+            <hr class="receipt-hr"/>
+            <p class="receipt-row total-row"><span>Total</span><strong>₹${Number(data.total_amount).toLocaleString('en-IN')}</strong></p>
+          </div>
+        `;
+        billItems = [];
+        renderBillItems();
+        loadBills();
+      } else {
+        throw new Error(data.message || 'Error');
+      }
+    } catch(err) {
+      msg.className = 'form-msg error';
+      msg.textContent = '✗ ' + err.message;
+    }
+  }
+
+  function loadBills() {
+    fetch('/get_bills')
+      .then(r => r.json())
+      .then(data => {
+        const tbody = document.getElementById('bills-table');
+        if (data.bills && data.bills.length > 0) {
+          tbody.innerHTML = data.bills.map(b => `
+            <tr>
+              <td>#${b[0]}</td>
+              <td>${b[1]}</td>
+              <td style="font-weight:600; color:var(--green)">₹${Number(b[2]).toLocaleString('en-IN')}</td>
+            </tr>
+          `).join('');
+        } else {
+          tbody.innerHTML = '<tr><td colspan="3" class="empty-cell">No bills found.</td></tr>';
+        }
+      })
+      .catch(() => {
+        document.getElementById('bills-table').innerHTML =
+          '<tr><td colspan="3" class="empty-cell">Could not load bills.</td></tr>';
+      });
+  }
+
+  loadBills();
+
+  function downloadReceiptPDF() {
+    const receiptElement = document.getElementById('receipt-body');
+    if (!receiptElement) return;
+    const opt = {
+      margin:       0.5,
+      filename:     `Bill-${new Date().getTime()}.pdf`,
+      image:        { type: 'jpeg', quality: 0.98 },
+      html2canvas:  { scale: 2, useCORS: true },
+      jsPDF:        { unit: 'in', format: 'a4', orientation: 'portrait' }
+    };
+    html2pdf().set(opt).from(receiptElement).save();
+  }
+
+  document.getElementById('download-pdf-btn').addEventListener('click', downloadReceiptPDF);
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.3/html2pdf.bundle.min.js"></script>
+{% endblock %}
